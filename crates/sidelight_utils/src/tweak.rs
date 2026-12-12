@@ -134,17 +134,17 @@ impl Tweak {
             while let Some(entry) = listing.next_entry().await? {
                 entries.push(entry);
             }
-            entries.sort_by_key(|entry| entry.file_name());
+            // Backwards, as they're taken from the end.
+            entries.sort_by_key(|entry| std::cmp::Reverse(entry.file_name()));
             Ok(entries)
         }
 
         let mut open = vec![entries(folder).await?];
         while let Some(listing) = open.last_mut() {
-            if listing.is_empty() {
+            let Some(entry) = listing.pop() else {
                 open.pop();
                 continue;
-            }
-            let entry = listing.remove(0);
+            };
             let path = entry.path();
             if tokio::fs::symlink_metadata(&path).await?.is_symlink() {
                 continue;

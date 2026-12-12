@@ -597,9 +597,9 @@ fn the_appimage_is_swapped_and_left_executable() {
     );
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
-fn the_new_appimage_opens_once_the_old_copy_has_gone() {
+fn the_new_copy_opens_once_the_old_one_has_gone() {
     use std::os::unix::fs::PermissionsExt;
     let scratch = Scratch::new();
     let program = scratch.0.join("program");
@@ -614,7 +614,7 @@ fn the_new_appimage_opens_once_the_old_copy_has_gone() {
         .arg("30")
         .spawn()
         .unwrap();
-    on_linux::open_once_gone(old.id(), &program).unwrap();
+    once_gone(old.id()).arg(&program).spawn().unwrap();
     old.kill().unwrap();
     old.wait().unwrap();
     for _ in 0..30 {

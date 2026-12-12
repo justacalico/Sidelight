@@ -5,7 +5,6 @@ use std::fs;
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use super::{NEW, OLD, UpdateError};
 
@@ -72,15 +71,7 @@ pub fn put_in_place(new: &Path, appimage: &Path) -> Result<(), UpdateError> {
     Ok(())
 }
 
-/// Opens `program` once the process `pid` (this one) has gone, from a shell of its own.
+/// Opens `program` once the process `pid` (this one) has gone.
 pub fn open_once_gone(pid: u32, program: &Path) -> std::io::Result<()> {
-    let wait = r#"i=0; while kill -0 "$1" 2>/dev/null && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; shift; exec "$@""#;
-    Command::new("/bin/sh")
-        .args(["-c", wait, "sh", &pid.to_string()])
-        .arg(program)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
+    super::once_gone(pid).arg(program).spawn().map(|_| ())
 }

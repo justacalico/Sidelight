@@ -463,6 +463,19 @@ fn unzip_portable(zip: &Path, to: &Path) -> Result<(), UpdateError> {
     }
 }
 
+/// A shell that waits up to a minute for the process `pid` (this one) to go, then runs the arguments added to it.
+#[cfg(unix)]
+fn once_gone(pid: u32) -> std::process::Command {
+    let wait = r#"i=0; while kill -0 "$1" 2>/dev/null && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; shift; exec "$@""#;
+    let mut shell = std::process::Command::new("/bin/sh");
+    shell
+        .args(["-c", wait, "sh", &pid.to_string()])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    shell
+}
+
 /// The ending of a file being swapped in, and of one swapped out (removed once the old copy has gone).
 #[cfg(any(windows, target_os = "linux", test))]
 const NEW: &str = "new";
