@@ -57,11 +57,13 @@ The release workflow publishes each portable as a zip holding `Sidelight.exe`, `
 ```sh
 make linux PROFILE=release APPIMAGE=1
 ```
-Refresh from anywhere is not packaged for Linux.
+This builds Sidelight, sidelight-cli and the helper, then `dist/Sidelight-<suffix>.appimage` with the helper inside.
+The bare `dist/Sidelight-<suffix>` needs `dist/sidelight-tailnet` beside it for refresh from anywhere. Without
+`APPIMAGE=1`, `make install` installs the programs, the helper, the desktop file, the icons and the metainfo.
 
 ## Building the helper separately
 ```sh
-tools/sidelight-tailnet/build.sh mac       # or mac-universal, windows, windows-x86, windows-arm64, all
+tools/sidelight-tailnet/build.sh mac       # or mac-universal, linux, linux-arm64, windows, windows-x86, windows-arm64, all
 ```
 The output goes to `tools/sidelight-tailnet/build/`. The build leaves out the parts of Tailscale that Sidelight never
 uses: log upload, network flow logs, device posture, the port list, self-update, SSH, Taildrop, the web client, Drive,
