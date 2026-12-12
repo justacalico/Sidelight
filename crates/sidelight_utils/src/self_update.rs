@@ -100,7 +100,7 @@ pub fn this_copy() -> Option<ThisCopy> {
     } else if cfg!(target_os = "linux") {
         let place = PathBuf::from(std::env::var_os("APPIMAGE")?);
         let place = place.canonicalize().unwrap_or(place);
-        place.is_file().then(|| ThisCopy {
+        place.is_file().then_some(ThisCopy {
             kind: Kind::LinuxAppImage,
             place,
         })
