@@ -31,6 +31,7 @@ BIN1 ?=
 BIN2 ?=
 
 HELPER := tools/sidelight-tailnet
+LINUX_HELPER_TARGET := $(if $(filter aarch64 arm64,$(ARCH)),linux-arm64,linux)
 APP := dist/Sidelight.app
 OUT := $(or $(CARGO_TARGET_DIR),target)/$(PROFILE)
 CARGO_BUILD := cargo build --profile $(if $(filter debug,$(PROFILE)),dev,$(PROFILE))
@@ -74,9 +75,11 @@ endif
 
 linux:
 	$(CARGO_BUILD) --bins --workspace
+	$(HELPER)/build.sh $(LINUX_HELPER_TARGET)
 	mkdir -p dist
 	cp $(OUT)/sidelight dist/Sidelight-$(SUFFIX)
 	cp $(OUT)/sidelight-cli dist/sidelight-cli-$(SUFFIX)
+	cp $(HELPER)/build/sidelight-tailnet dist/
 	strip dist/Sidelight-$(SUFFIX)
 ifeq ($(APPIMAGE),1)
 	$(MAKE) install PREFIX=$(APPDIR)/usr APPDIR_ONLY=1
@@ -113,7 +116,9 @@ ifneq ($(APPDIR_ONLY),1)
 	install -Dm755 $(OUT)/sidelight $(PREFIX)/bin/sidelight
 	install -Dm755 $(OUT)/sidelight-cli $(PREFIX)/bin/sidelight-cli
 endif
+	install -Dm755 $(HELPER)/build/sidelight-tailnet $(PREFIX)/bin/sidelight-tailnet
 	install -Dm644 package/linux/$(APP_ID).desktop $(PREFIX)/share/applications/$(APP_ID).desktop
+	install -Dm644 package/linux/$(APP_ID).metainfo.xml $(PREFIX)/share/metainfo/$(APP_ID).metainfo.xml
 	for size in 16 32 48 64 128 256 512; do \
 		install -Dm644 package/linux/icons/hicolor/$${size}x$${size}/apps/$(APP_ID).png \
 			$(PREFIX)/share/icons/hicolor/$${size}x$${size}/apps/$(APP_ID).png; \
