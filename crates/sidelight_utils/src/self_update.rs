@@ -69,6 +69,9 @@ impl Kind {
             Kind::Mac => "Sidelight-macos-universal.dmg",
             Kind::WindowsInstalled => "Sidelight-windows-x86_64-setup.exe",
             Kind::WindowsPortable => "Sidelight-windows-x86_64-portable.zip",
+            Kind::LinuxAppImage if cfg!(target_arch = "aarch64") => {
+                "Sidelight-linux-aarch64.appimage"
+            }
             Kind::LinuxAppImage => "Sidelight-linux-x86_64.appimage",
         }
     }
@@ -98,15 +101,29 @@ pub fn this_copy() -> Option<ThisCopy> {
         };
         Some(ThisCopy { kind, place })
     } else if cfg!(target_os = "linux") {
-        let place = PathBuf::from(std::env::var_os("APPIMAGE")?);
-        let place = place.canonicalize().unwrap_or(place);
-        place.is_file().then_some(ThisCopy {
+        this_appimage().map(|place| ThisCopy {
             kind: Kind::LinuxAppImage,
             place,
         })
     } else {
         None
     }
+}
+
+/// The AppImage this program runs from. `$APPIMAGE` is believed only when this program is inside `$APPDIR`, the
+/// AppImage's own mount, as an AppImage hands both down to the programs it starts.
+pub fn this_appimage() -> Option<PathBuf> {
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    appimage_of(
+        &std::env::current_exe().ok()?,
+        &var("APPDIR")?,
+        &var("APPIMAGE")?,
+    )
+}
+
+fn appimage_of(program: &Path, appdir: &Path, appimage: &Path) -> Option<PathBuf> {
+    let appimage = appimage.canonicalize().ok()?;
+    (program.starts_with(appdir.canonicalize().ok()?) && appimage.is_file()).then_some(appimage)
 }
 
 /// The app a Mac program is inside (`<name>.app/Contents/MacOS/<program>`).

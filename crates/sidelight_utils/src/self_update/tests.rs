@@ -35,6 +35,7 @@ fn every_file(tag: &str) -> serde_json::Value {
         file("Sidelight-windows-x86_64-setup.exe", tag),
         file("Sidelight-windows-x86_64-portable.zip", tag),
         file("Sidelight-linux-x86_64.appimage", tag),
+        file("Sidelight-linux-aarch64.appimage", tag),
     ])
 }
 
@@ -191,6 +192,30 @@ fn a_mac_program_counts_only_inside_an_app() {
     ] {
         assert_eq!(mac_app(Path::new(not)), None, "{not}");
     }
+}
+
+#[test]
+fn an_appimage_counts_only_when_this_program_runs_from_it() {
+    let scratch = Scratch::new();
+    let base = scratch.0.canonicalize().unwrap();
+    let (mount, appimage) = (
+        base.join(".mount_Sidelight"),
+        base.join("Sidelight.AppImage"),
+    );
+    fs::create_dir_all(mount.join("usr/bin")).unwrap();
+    fs::write(&appimage, "").unwrap();
+    let inside = mount.join("usr/bin/sidelight");
+    assert_eq!(
+        appimage_of(&inside, &mount, &appimage),
+        Some(appimage.clone())
+    );
+    // Started by another AppImage, which handed down its own APPDIR and APPIMAGE.
+    let elsewhere = Path::new("/usr/local/bin/sidelight");
+    assert_eq!(appimage_of(elsewhere, &mount, &appimage), None);
+    assert_eq!(
+        appimage_of(&inside, &mount, &base.join("gone.AppImage")),
+        None
+    );
 }
 
 // ---- Downloads, from a web server on this computer.

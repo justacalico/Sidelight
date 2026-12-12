@@ -163,11 +163,8 @@ fn launcher() -> Result<auto_launcher::AutoLaunch, String> {
 
 fn this_program() -> std::io::Result<PathBuf> {
     #[cfg(target_os = "linux")]
-    if let Some(appimage) = std::env::var_os("APPIMAGE") {
-        let appimage = PathBuf::from(appimage);
-        if appimage.is_file() {
-            return Ok(appimage);
-        }
+    if let Some(appimage) = sidelight_utils::self_update::this_appimage() {
+        return Ok(appimage);
     }
     std::env::current_exe()
 }
