@@ -4,12 +4,11 @@
 
 # Sidelight
 
-**Sideload apps onto your iOS devices from Mac, Windows or Linux.**<br>
+**Sideload apps onto your iOS devices from Mac or Windows.**<br>
 Big updates in seconds, apps kept signed while your phone is away from home, and no iTunes needed on Windows.
 
 [![Download for Mac](https://img.shields.io/badge/Download%20for%20Mac-2c60d6?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/second-light/sidelight/releases/latest/download/Sidelight-macos-universal.dmg)
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-2c60d6?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/second-light/sidelight/releases/latest/download/Sidelight-windows-x86_64-setup.exe)
-[![Download for Linux](https://img.shields.io/badge/Download%20for%20Linux-2c60d6?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/second-light/sidelight/releases/latest/download/Sidelight-linux-x86_64.appimage)
 
 [![Latest release](https://img.shields.io/github/v/release/second-light/sidelight?style=flat-square&color=2c60d6&label=release)](https://github.com/second-light/sidelight/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/second-light/sidelight/total?style=flat-square&color=2c60d6)](https://github.com/second-light/sidelight/releases)
@@ -252,8 +251,7 @@ sizes on this page were all measured.
 
 1. Install Sidelight and open it. On Windows without iTunes, press **Set up** on the main page first. The Windows
    downloads aren't code-signed yet, so Windows may say "Windows protected your PC" the first time: click
-   **More info**, then **Run anyway** ([Code signing policy](../docs/code-signing.md)). On Linux, install `usbmuxd`
-   from the distribution's packages if it isn't there already, and mark the AppImage as executable.
+   **More info**, then **Run anyway** ([Code signing policy](../docs/code-signing.md)).
 2. Plug in your iPhone or iPad and tap **Trust** on it.
 3. Drop an `.ipa` on the window (or click it to choose one), and sign in with your Apple ID when asked.
 4. Leave **Auto Refresh** on and press **Install**.
@@ -272,12 +270,11 @@ Sidelight again, with your settings and apps as they were.
 | Mac | `Sidelight-macos-universal.dmg`: open it and drag Sidelight into Applications |
 | Windows 11 (x64) | `Sidelight-windows-x86_64-setup.exe`, the installer |
 | Windows 11 (x64), no install | `Sidelight-windows-x86_64-portable.zip`: unpack the whole zip, as the two programs inside have to stay together |
-| Linux (x86_64) | `Sidelight-linux-x86_64.appimage`: mark it executable, then open it |
 | Command line | `sidelight-cli` for each, on the same page |
 
 Windows code signing is planned through SignPath Foundation. See the [Code signing policy](../docs/code-signing.md).
 
-The Mac app, the Windows downloads and the Linux AppImage update themselves. Copies built from the source don't look for updates.
+The Mac app and both Windows downloads update themselves. Copies built from the source don't look for updates.
 
 </details>
 
@@ -319,7 +316,7 @@ phone names.
 - [Troubleshooting](../docs/troubleshooting.md): problems you might run into, and what to do
 - [Code signing policy](../docs/code-signing.md): how the downloads are signed, and by whom
 - [Changelog](../CHANGELOG.md): every change
-- [Building](../BUILDING.md): building on macOS, Windows and Linux, the tests and the test switches
+- [Building](../BUILDING.md): building on macOS and Windows, the tests and the test switches
 - **Translating:** every language is a file in [`locales/`](../locales). To add one, copy `en.toml` to
   `<language code>.toml` and translate the text on the right of each line.
 
