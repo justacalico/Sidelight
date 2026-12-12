@@ -36,6 +36,13 @@ APP := dist/Sidelight.app
 OUT := $(or $(CARGO_TARGET_DIR),target)/$(PROFILE)
 CARGO_BUILD := cargo build --profile $(if $(filter debug,$(PROFILE)),dev,$(PROFILE))
 APPDIR := /tmp/Sidelight.AppDir
+# linuxdeploy and the AppImage's runtime: fixed releases, each checked against its SHA-256 before use.
+LINUXDEPLOY := https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-$(ARCH).AppImage
+LINUXDEPLOY_SHA256_x86_64 := c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+LINUXDEPLOY_SHA256_aarch64 := 620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff
+RUNTIME := https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$(ARCH)
+RUNTIME_SHA256_x86_64 := 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+RUNTIME_SHA256_aarch64 := 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
 # The workspace's version, for the Mac bundle and the installer.
 VERSION = $$(sed -nE '/^\[workspace.package\]/,/^\[/s/^version *= *"(.*)"/\1/p' Cargo.toml)
 
@@ -83,14 +90,17 @@ linux:
 	strip dist/Sidelight-$(SUFFIX)
 ifeq ($(APPIMAGE),1)
 	$(MAKE) install PREFIX=$(APPDIR)/usr APPDIR_ONLY=1
-	wget -q -O /tmp/linuxdeploy.appimage \
-		https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-$(ARCH).AppImage
+	wget -q -O /tmp/linuxdeploy.appimage $(LINUXDEPLOY)
+	wget -q -O /tmp/appimage-runtime $(RUNTIME)
+	printf '%s  %s\n' $(LINUXDEPLOY_SHA256_$(ARCH)) /tmp/linuxdeploy.appimage \
+		$(RUNTIME_SHA256_$(ARCH)) /tmp/appimage-runtime | sha256sum --check --strict -
 	chmod +x /tmp/linuxdeploy.appimage
-	set -f; NO_STRIP=true /tmp/linuxdeploy.appimage --appimage-extract-and-run --appdir $(APPDIR) \
+	set -f; LDAI_RUNTIME_FILE=/tmp/appimage-runtime NO_STRIP=true /tmp/linuxdeploy.appimage \
+		--appimage-extract-and-run --appdir $(APPDIR) \
 		--executable $(OUT)/sidelight --desktop-file package/linux/$(APP_ID).desktop \
 		$$(tools/appimage-libraries.sh $(ARCH)) --output appimage
 	mv Sidelight-$(ARCH).AppImage dist/Sidelight-$(SUFFIX).appimage
-	rm -rf /tmp/linuxdeploy.appimage $(APPDIR)
+	rm -rf /tmp/linuxdeploy.appimage /tmp/appimage-runtime $(APPDIR)
 endif
 
 windows:

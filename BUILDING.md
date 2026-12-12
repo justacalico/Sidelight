@@ -57,7 +57,9 @@ The release workflow publishes each portable as a zip holding `Sidelight.exe`, `
 ```sh
 make linux PROFILE=release APPIMAGE=1
 ```
-This builds Sidelight, sidelight-cli and the helper, then `dist/Sidelight-<suffix>.appimage` with the helper inside.
+This builds Sidelight, sidelight-cli and the helper, then `dist/Sidelight-<suffix>.appimage` with the helper inside,
+made by fixed releases of linuxdeploy and the AppImage runtime (the Makefile's `LINUXDEPLOY` and `RUNTIME`), each
+checked against its SHA-256 first.
 The bare `dist/Sidelight-<suffix>` needs `dist/sidelight-tailnet` beside it for refresh from anywhere. Without
 `APPIMAGE=1`, `make install` installs the programs, the helper, the desktop file, the icons and the metainfo.
 
