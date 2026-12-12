@@ -1,6 +1,6 @@
 # Builds every download on GitHub's own machines and, for a version tag (v*), makes a draft release of them: the
-# Windows installer and portable zip (x86_64), the Mac's universal disk image (signed and notarized), and sidelight-cli
-# for each. Linux and the other Windows architectures still build with `make`, but aren't released yet.
+# Windows installer and portable zip (x86_64), the Mac's universal disk image (signed and notarized), the Linux
+# AppImage, and sidelight-cli for each. The other Windows architectures still build with `make`, but aren't released yet.
 name: Release
 
 on:
@@ -139,6 +139,37 @@ jobs:
           name: windows-installer-${{ matrix.arch }}
           path: dist/Sidelight-windows-${{ matrix.arch }}-setup.exe
 
+  linux:
+    # The oldest Ubuntu still on GitHub, so the AppImage runs on older Linux systems too.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: linux-x86_64
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/sidelight-tailnet/go.mod
+          cache-dependency-path: tools/sidelight-tailnet/go.sum
+      - name: The libraries Sidelight builds against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev pkg-config libgtk-3-dev libpng-dev libjpeg-dev libgl1-mesa-dev \
+            libglu1-mesa-dev libxkbcommon-dev libexpat1-dev libtiff-dev libglib2.0-dev libsecret-1-dev libxdo-dev \
+            libappindicator3-dev
+      - name: Sidelight, sidelight-cli and the AppImage
+        env:
+          SIDELIGHT_RELEASE: "1"
+        run: make linux PROFILE=release APPIMAGE=1
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-x86_64
+          path: |
+            dist/Sidelight-linux-x86_64.appimage
+            dist/sidelight-cli-linux-x86_64
+
   macos-slice:
     strategy:
       matrix:
@@ -246,7 +277,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [windows-installer, macos]
+    needs: [windows-installer, macos, linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -269,7 +300,7 @@ jobs:
             (cd portable && zip -r ../upload/$folder.zip $folder)
             cp built/windows-$arch/sidelight-cli-windows-$arch.exe built/windows-installer-$arch/*.exe upload/
           done
-          cp built/macos/* $licences upload/
+          cp built/macos/* built/linux-x86_64/* $licences upload/
           ls -l upload
       - name: Version
         id: version
