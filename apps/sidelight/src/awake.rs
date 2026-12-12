@@ -12,6 +12,8 @@ pub struct KeepAwake {
     id: u32,
     #[cfg(windows)]
     stop: Option<std::sync::mpsc::Sender<()>>,
+    #[cfg(target_os = "linux")]
+    child: std::process::Child,
 }
 
 #[cfg(target_os = "macos")]
@@ -62,6 +64,56 @@ mod mac {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::path::Path;
+    use std::process::{Child, Command, Stdio};
+
+    pub fn on_mains() -> bool {
+        power_supplies(Path::new("/sys/class/power_supply"))
+    }
+
+    fn power_supplies(folder: &Path) -> bool {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let kind = std::fs::read_to_string(entry.path().join("type")).unwrap_or_default();
+            if kind.trim() != "Battery" {
+                continue;
+            }
+            let status = std::fs::read_to_string(entry.path().join("status")).unwrap_or_default();
+            if status.trim() == "Discharging" {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub fn hold() -> Option<Child> {
+        let mut child = Command::new("systemd-inhibit")
+            .args([
+                "--what=idle:sleep",
+                "--who=Sidelight",
+                "--why=Sidelight is renewing apps",
+                "sleep",
+                "infinity",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        match child.try_wait().ok()? {
+            None => Some(child),
+            Some(_) => None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_power_supplies(folder: &Path) -> bool {
+        power_supplies(folder)
+    }
+}
+
 /// True on mains power (or when the computer has no battery).
 pub fn on_mains() -> bool {
     #[cfg(target_os = "macos")]
@@ -74,7 +126,11 @@ pub fn on_mains() -> bool {
         let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
         unsafe { GetSystemPowerStatus(&mut status) == 0 || status.ACLineStatus != 0 }
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::on_mains()
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         true
     }
@@ -103,7 +159,13 @@ impl KeepAwake {
             log::info!("Keeping the computer awake until the due apps are renewed");
             Some(KeepAwake { stop: Some(stop) })
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(target_os = "linux")]
+        {
+            let child = linux::hold()?;
+            log::info!("Keeping the computer awake until the due apps are renewed");
+            Some(KeepAwake { child })
+        }
+        #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
         {
             None
         }
@@ -118,6 +180,11 @@ impl Drop for KeepAwake {
         }
         #[cfg(windows)]
         drop(self.stop.take());
+        #[cfg(target_os = "linux")]
+        {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
         log::info!("The computer may sleep again");
     }
 }
@@ -141,16 +208,44 @@ mod tests {
         }
     }
 
-    /// The real assertion: `cargo test -p sidelight awake -- --ignored --nocapture`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_power_supplies() {
+        let base =
+            std::env::temp_dir().join(format!("sidelight-power-test-{}", uuid::Uuid::new_v4()));
+        let battery = base.join("BAT0");
+        std::fs::create_dir_all(&battery).unwrap();
+        std::fs::write(battery.join("type"), "Battery\n").unwrap();
+        std::fs::write(battery.join("status"), "Charging\n").unwrap();
+        assert!(linux::test_power_supplies(&base));
+        std::fs::write(battery.join("status"), "Discharging\n").unwrap();
+        assert!(!linux::test_power_supplies(&base));
+        std::fs::remove_dir_all(&base).unwrap();
+        assert!(linux::test_power_supplies(&base));
+    }
+
+    /// The real assertion or inhibitor lock: `cargo test -p sidelight awake -- --ignored --nocapture`.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     #[ignore]
     fn holds_and_lets_go() {
         let listed = || {
-            let out = std::process::Command::new("pmset")
-                .args(["-g", "assertions"])
-                .output()
-                .unwrap();
-            String::from_utf8_lossy(&out.stdout).contains("Sidelight is renewing apps")
+            #[cfg(target_os = "macos")]
+            {
+                let out = std::process::Command::new("pmset")
+                    .args(["-g", "assertions"])
+                    .output()
+                    .unwrap();
+                String::from_utf8_lossy(&out.stdout).contains("Sidelight is renewing apps")
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let out = std::process::Command::new("systemd-inhibit")
+                    .arg("--list")
+                    .output()
+                    .unwrap();
+                String::from_utf8_lossy(&out.stdout).contains("Sidelight is renewing apps")
+            }
         };
         println!("on mains: {}", on_mains());
         let hold = KeepAwake::hold().expect("held");
