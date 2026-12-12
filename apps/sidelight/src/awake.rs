@@ -73,30 +73,32 @@ mod linux {
         power_supplies(Path::new("/sys/class/power_supply"))
     }
 
-    fn power_supplies(folder: &Path) -> bool {
+    /// A battery whose scope is Device belongs to a wireless mouse, keyboard or controller, not the computer.
+    pub(super) fn power_supplies(folder: &Path) -> bool {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let kind = std::fs::read_to_string(entry.path().join("type")).unwrap_or_default();
-            if kind.trim() != "Battery" {
-                continue;
-            }
-            let status = std::fs::read_to_string(entry.path().join("status")).unwrap_or_default();
-            if status.trim() == "Discharging" {
+            let read =
+                |name: &str| std::fs::read_to_string(entry.path().join(name)).unwrap_or_default();
+            if read("type").trim() == "Battery"
+                && read("scope").trim() != "Device"
+                && read("status").trim() == "Discharging"
+            {
                 return false;
             }
         }
         true
     }
 
+    /// The lock lasts while `cat` reads a pipe from Sidelight, so it ends with Sidelight however that ends, a crash
+    /// or `process::exit` included.
     pub fn hold() -> Option<Child> {
         let mut child = Command::new("systemd-inhibit")
             .args([
                 "--what=idle:sleep",
                 "--who=Sidelight",
                 "--why=Sidelight is renewing apps",
-                "sleep",
-                "infinity",
+                "cat",
             ])
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -106,11 +108,6 @@ mod linux {
             None => Some(child),
             Some(_) => None,
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn test_power_supplies(folder: &Path) -> bool {
-        power_supplies(folder)
     }
 }
 
@@ -217,11 +214,16 @@ mod tests {
         std::fs::create_dir_all(&battery).unwrap();
         std::fs::write(battery.join("type"), "Battery\n").unwrap();
         std::fs::write(battery.join("status"), "Charging\n").unwrap();
-        assert!(linux::test_power_supplies(&base));
+        let mouse = base.join("hidpp_battery_0");
+        std::fs::create_dir_all(&mouse).unwrap();
+        std::fs::write(mouse.join("type"), "Battery\n").unwrap();
+        std::fs::write(mouse.join("scope"), "Device\n").unwrap();
+        std::fs::write(mouse.join("status"), "Discharging\n").unwrap();
+        assert!(linux::power_supplies(&base));
         std::fs::write(battery.join("status"), "Discharging\n").unwrap();
-        assert!(!linux::test_power_supplies(&base));
+        assert!(!linux::power_supplies(&base));
         std::fs::remove_dir_all(&base).unwrap();
-        assert!(linux::test_power_supplies(&base));
+        assert!(linux::power_supplies(&base));
     }
 
     /// The real assertion or inhibitor lock: `cargo test -p sidelight awake -- --ignored --nocapture`.
