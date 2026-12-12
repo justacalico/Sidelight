@@ -23,7 +23,7 @@ The Mac app and `sidelight-cli` are signed with an Apple Developer ID and notari
 
 ## Linux
 
-Linux builds are not released yet.
+Linux builds are not signed; an AppImage has no system-wide signature check. The update check reads each download's SHA-256 from GitHub before using it.
 
 ## How a release is built and signed
 

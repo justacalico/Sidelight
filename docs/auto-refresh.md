@@ -98,7 +98,7 @@ usbmuxd lists a phone with Wi-Fi syncing on twice, once for the cable and once f
 
 ### Launch on Startup
 
-Launch on Startup (`apps/sidelight/src/startup.rs`, through the `auto-launcher` crate) writes a LaunchAgent on the Mac (`~/Library/LaunchAgents/Sidelight.plist`), a `Run` value under `HKEY_CURRENT_USER` on Windows, and an XDG autostart entry on Linux, each running Sidelight with `--tray`.
+Launch on Startup (`apps/sidelight/src/startup.rs`, through the `auto-launcher` crate) writes a LaunchAgent on the Mac (`~/Library/LaunchAgents/Sidelight.plist`), a `Run` value under `HKEY_CURRENT_USER` on Windows, and an XDG autostart entry on Linux, each running Sidelight with `--tray`. In the Linux AppImage the entry names the AppImage file itself (`APPIMAGE`), not the program inside the temporary mount, which is gone after the run.
 
 An entry names one copy of the app. If that copy is moved or replaced by a copy in another folder, or the box was ticked while macOS ran the app from a temporary place (App Translocation, for a downloaded app not yet moved), the entry starts nothing. So:
 

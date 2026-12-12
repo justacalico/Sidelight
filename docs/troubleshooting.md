@@ -303,9 +303,9 @@ Wi-Fi, never on mobile data alone. Another phone's Personal Hotspot counts as Wi
 
 ### "Not working" under Tailscale in Settings, with "Sidelight's Tailscale helper isn't running"
 - Cause: Sidelight can't find or start its Tailscale helper, `sidelight-tailnet`, which must sit beside Sidelight's own
-  program. Linux builds have none.
+  program.
 - What to do: on Windows, use the installer, or unpack the whole portable zip and keep `sidelight-tailnet.exe` beside
-  `Sidelight.exe`. A self-built portable copy works with `sidelight-tailnet.exe` in the same folder. A helper that
+  `Sidelight.exe`. On Linux use the AppImage, or keep `sidelight-tailnet` beside a self-built copy. A helper that
   dies or stops answering is restarted automatically, at most every 20 seconds, so a brief "Not working" soon
   clears.
 
@@ -374,7 +374,6 @@ Wi-Fi, never on mobile data alone. Another phone's Personal Hotspot counts as Wi
   accumulates about 50 a year for each app. No failure from it has been seen.
 - A remote pairing the phone refuses once is moved to the Bin (the Recycle Bin on Windows), so even a temporary
   refusal costs one plug-in on the cable.
-- Refresh from anywhere isn't packaged for Linux, though Settings shows its switch there.
 - A phone unplugged in the instant Sidelight connects to Apple's device service can stay listed until the service
   restarts.
 - Signing in with the local anisette provider, which runs only when Apple's Android library has been put in the data

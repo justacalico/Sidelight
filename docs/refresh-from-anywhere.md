@@ -2,13 +2,13 @@
 
 [Auto Refresh](auto-refresh.md) can renew an app only while the phone is plugged in or on the computer's own Wi-Fi. An app signed with a free Apple ID stops opening after 7 days, so a phone that spends a week away from home comes back with apps that won't open.
 
-Refresh from anywhere lets a Mac or Windows PC left on at home renew them wherever the phone is, as long as the phone is joined to some Wi-Fi network (work, a hotel, a café, another phone's Personal Hotspot) and has the Tailscale app switched on.
+Refresh from anywhere lets a Mac, Windows PC or Linux computer left on at home renew them wherever the phone is, as long as the phone is joined to some Wi-Fi network (work, a hotel, a café, another phone's Personal Hotspot) and has the Tailscale app switched on.
 
 Sidelight reaches the phone through Apple's RemotePairing tunnel, the network service iOS 17 and later run for developer tools, carried across the internet by Tailscale. Tailscale's own Go code runs in a small helper program that ships with Sidelight and runs only while the feature is switched on.
 
 ## What it needs
 
-- A Mac or a Windows PC that stays on with Sidelight running. Launch on Startup keeps Sidelight in the menu bar or tray. On Windows, use the installer or the portable zip, keeping `sidelight-tailnet.exe` beside `Sidelight.exe`. Linux is not supported.
+- A Mac, Windows PC or Linux computer that stays on with Sidelight running. Launch on Startup keeps Sidelight in the menu bar or tray. On Windows, use the installer or the portable zip, keeping `sidelight-tailnet.exe` beside `Sidelight.exe`; on Linux, use the AppImage or keep `sidelight-tailnet` beside a self-built Sidelight.
 - Apps installed with Auto Refresh ticked.
 - On each iPhone or iPad, the free Tailscale app from the App Store, signed in to the same Tailscale account as Sidelight.
 - The phone joined to a Wi-Fi network when an app is due. Mobile data alone is not enough (see "Why the phone must be on Wi-Fi").
@@ -118,7 +118,7 @@ iOS opens the developer ports (49152 and 62078) only while the phone is joined t
 
 ### The Tailscale helper
 
-Sidelight's side of Tailscale is a small Go program, `sidelight-tailnet` (`tools/sidelight-tailnet/main.go`), built on Tailscale's `tsnet` package (Tailscale 1.106.3, pinned in `go.mod`). It ships inside the Mac app (`Sidelight.app/Contents/MacOS/sidelight-tailnet`, signed before the app) and on Windows beside `Sidelight.exe`, in both the installer and the portable zip. Sidelight starts it only while the switch is on: at launch if the switch was left on, and when the switch is turned on. Turning the switch off stops it.
+Sidelight's side of Tailscale is a small Go program, `sidelight-tailnet` (`tools/sidelight-tailnet/main.go`), built on Tailscale's `tsnet` package (Tailscale 1.106.3, pinned in `go.mod`). It ships inside the Mac app (`Sidelight.app/Contents/MacOS/sidelight-tailnet`, signed before the app) and the Linux AppImage, and on Windows beside `Sidelight.exe`, in both the installer and the portable zip. Sidelight starts it only while the switch is on: at launch if the switch was left on, and when the switch is turned on. Turning the switch off stops it.
 
 | Tailscale in Sidelight | For | Against |
 |---|---|---|
@@ -147,7 +147,7 @@ The rest of its life cycle:
 
 Left out of the helper at build time (the `TAGS` line in `tools/sidelight-tailnet/build.sh`, which the release workflow also reads): log upload, network flow logs, device posture (which reads serial numbers), the list of listening ports, self-update, SSH, Taildrop, the web client, Drive, packet capture, TPM and the peer API. The peer API had to be removed: in userspace mode it listened on a TCP port on every network the computer was on, and with `ts_omit_peerapiserver` `lsof` shows no listening port left. `envknob.SetNoLogsNoSupport()` also turns log upload off at run time. Watched for two minutes at a time, the helper contacted only Tailscale's coordination server before sign-in, and that server and one relay (DERP) server once signed in. The binary holds no address of Tailscale's log server.
 
-Built with `CGO_ENABLED=0`, `-trimpath` and `-ldflags "-s -w"`, the helper is about 20 MB for Apple silicon and about 22 MB for Windows x86_64.
+Built with `CGO_ENABLED=0`, `-trimpath` and `-ldflags "-s -w"`, the helper is about 20 MB for Apple silicon and about 22 MB for Windows x86_64 and Linux x86_64.
 
 ### The prototype, and three faults joining idevice to Tailscale
 
@@ -220,7 +220,7 @@ CoreDevice's own app list (`appservice`) fails over the tunnel ("XPC response mi
 
 ### Keeping the computer awake
 
-A sleeping computer renews nothing. With the switch on and the computer on mains power, Sidelight keeps it from idle sleep while any app is due and can still be renewed from here: its phone is paired, it hasn't run out, and it isn't waiting for the cable (`keeps_awake()`; `apps/sidelight/src/awake.rs`). On a Mac this is a power assertion, `PreventUserIdleSystemSleep`, named "Sidelight is renewing apps", which `pmset -g assertions` lists. On Windows it is `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` on a thread of its own. Neither needs administrator rights. The display may still turn off, and closing a laptop's lid still puts it to sleep.
+A sleeping computer renews nothing. With the switch on and the computer on mains power, Sidelight keeps it from idle sleep while any app is due and can still be renewed from here: its phone is paired, it hasn't run out, and it isn't waiting for the cable (`keeps_awake()`; `apps/sidelight/src/awake.rs`). On a Mac this is a power assertion, `PreventUserIdleSystemSleep`, named "Sidelight is renewing apps", which `pmset -g assertions` lists. On Windows it is `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` on a thread of its own. On Linux it is a systemd inhibitor lock held by `systemd-inhibit`. None needs administrator rights. The display may still turn off, and closing a laptop's lid still puts it to sleep.
 
 The decision is made again after every pass, so the computer is allowed to sleep again once nothing is due or it goes on battery. Usually it is kept awake for a few minutes every few days; for a phone that can't be reached, this can last until the day its app runs out.
 
@@ -247,7 +247,7 @@ Reminders are made only while the switch and the tick-box are both on. With the 
 - The helper listens on 127.0.0.1 only. Its proxy and its status need passwords made at each start and handed to Sidelight over a pipe. The peer API is compiled out, so the helper opens no port on any network and nothing on the tailnet can connect to it.
 - Log upload, flow logs and device posture are compiled out; the helper talks only to Tailscale's coordination and relay servers.
 - No passwords pass through Sidelight: Tailscale's sign-in happens on Tailscale's own web page, reached through the QR code, and the Apple ID sign-in is Sidelight's existing one.
-- Pairing files and the helper's state folder (`tailscale/`, 0700, its files 0600) are readable only by their owner on macOS; on Windows both are in the user's own `AppData`.
+- Pairing files and the helper's state folder (`tailscale/`, 0700, its files 0600) are readable only by their owner on macOS and Linux; on Windows both are in the user's own `AppData`.
 - A "Trust This Computer?" box appears only after someone at the computer turned the switch on, installed an app or plugged the phone in. Sidelight never pairs a phone at launch.
 
 ### Nothing personal in the logs
@@ -267,7 +267,7 @@ In testing, 1,100 lines of log held no login link, and a set-up from scratch lef
 - A locked phone on another phone's Personal Hotspot drops off the hotspot within about a minute and comes back when unlocked. On ordinary Wi-Fi a locked phone stays joined, and it was renewed while locked.
 - A re-sign sends at most 100 MB through Tailscale's relays and 1 GB over a direct connection; anything bigger waits for the cable or the same Wi-Fi. Direct or relayed is read from the status before the tunnel opens, so the 100 MB limit can apply to a connection that would have turned direct.
 - The menu's "Refresh Now" uses only the cable or the same Wi-Fi.
-- On Windows the helper must sit beside Sidelight's program: the installer and the portable zip put it there; a lone portable `.exe` can't start it. Linux shows the switch, but no helper is built for Linux, so Settings shows "Not working".
+- On Windows the helper must sit beside Sidelight's program: the installer and the portable zip put it there; a lone portable `.exe` can't start it. A self-built Linux copy needs `sidelight-tailnet` beside it in the same way.
 - When the helper can't start, Settings says only "Sidelight's Tailscale helper isn't running"; the reason is in the log.
 - idevice reports every pair-verify refusal the same way, so a refusal that would have passed on a second try is treated as a forgotten pairing and costs one plug-in by cable. The same goes for a refusal from another phone of the same model that is the only one on the account while this phone is off Tailscale.
 - The " · away" mark isn't cleared when the phone comes home with nothing due.
@@ -360,10 +360,11 @@ In any build, `SIDELIGHT_TAILNET_DEBUG=1` makes the helper write its own redacte
 tools/sidelight-tailnet/build.sh mac             # Apple silicon
 tools/sidelight-tailnet/build.sh mac-universal   # Apple silicon and Intel in one file
 tools/sidelight-tailnet/build.sh windows         # Windows x86_64 (also windows-x86, windows-arm64)
+tools/sidelight-tailnet/build.sh linux           # Linux x86_64 (also linux-arm64)
 tools/sidelight-tailnet/build.sh all             # mac and windows
 ```
 
-`make macos BUNDLE=1` builds it and puts it in the app, signs it, then signs the app (with `SIGN_IDENTITY`, under the hardened runtime and with the Reminders entitlement; ad hoc otherwise), and checks the result with `codesign --verify --deep --strict`. `make windows` builds it beside Sidelight and into the installer. The release workflow builds it for Windows x86_64, x86 and ARM64, for the installers and the portable zips, and into the Mac universal app, signed before the app. With `-trimpath`, the Windows helper built on Windows is byte-identical to one cross-built on a Mac from the same commit.
+`make macos BUNDLE=1` builds it and puts it in the app, signs it, then signs the app (with `SIGN_IDENTITY`, under the hardened runtime and with the Reminders entitlement; ad hoc otherwise), and checks the result with `codesign --verify --deep --strict`. `make windows` builds it beside Sidelight and into the installer. `make linux` builds it beside Sidelight and into the AppImage. The release workflow builds it for Windows x86_64, x86 and ARM64, for the installers and the portable zips, into the Mac universal app, signed before the app, and into the Linux AppImage. With `-trimpath`, the Windows helper built on Windows is byte-identical to one cross-built on a Mac from the same commit.
 
 ## Code map
 
