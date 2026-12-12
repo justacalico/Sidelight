@@ -4,6 +4,10 @@ Newest first. Most entries link to the document that explains how the change wor
 
 ## [Unreleased]
 
+### Added
+- **Linux.** Sidelight now runs on Linux and is released as an x86_64 AppImage. Refresh from anywhere, Launch on
+  Startup and Sidelight's own updates work there too.
+
 ## [1.0.0]
 
 The first release of Sidelight. The lists below describe changes since Impactor 2.7.3, the version Sidelight was forked
