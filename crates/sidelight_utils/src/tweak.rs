@@ -125,15 +125,26 @@ impl Tweak {
         Ok(())
     }
 
-    /// Goes through `folder` and its subfolders in the order they list, installing each library, framework,
+    /// Goes through `folder` and its subfolders in name order, installing each library, framework,
     /// bundle and extension found (whose own insides are left alone). Links are skipped.
     async fn install_everything_in(&self, folder: &Path) -> Result<(), Error> {
-        let mut open = vec![tokio::fs::read_dir(folder).await?];
+        async fn entries(folder: &Path) -> Result<Vec<tokio::fs::DirEntry>, Error> {
+            let mut listing = tokio::fs::read_dir(folder).await?;
+            let mut entries = Vec::new();
+            while let Some(entry) = listing.next_entry().await? {
+                entries.push(entry);
+            }
+            entries.sort_by_key(|entry| entry.file_name());
+            Ok(entries)
+        }
+
+        let mut open = vec![entries(folder).await?];
         while let Some(listing) = open.last_mut() {
-            let Some(entry) = listing.next_entry().await? else {
+            if listing.is_empty() {
                 open.pop();
                 continue;
-            };
+            }
+            let entry = listing.remove(0);
             let path = entry.path();
             if tokio::fs::symlink_metadata(&path).await?.is_symlink() {
                 continue;
@@ -151,7 +162,7 @@ impl Tweak {
                     Some(kind @ (Kind::Framework | Kind::Bundle | Kind::Extension)) => {
                         self.install(kind, &path).await?
                     }
-                    _ => open.push(tokio::fs::read_dir(&path).await?),
+                    _ => open.push(entries(&path).await?),
                 }
             }
         }
