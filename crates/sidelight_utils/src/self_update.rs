@@ -1,6 +1,6 @@
 //! Sidelight updating itself: the newest release on GitHub, its download checked against the SHA-256 checksum GitHub
 //! gives for it, and the new copy put in place of this one, which then opens again. Nothing is sent but the requests
-//! themselves. Linux has no update of its own yet.
+//! themselves.
 
 use std::fs;
 use std::io::Read;
@@ -11,6 +11,8 @@ use sha2::{Digest, Sha256};
 
 pub use crate::device_service_setup::Step;
 
+#[cfg(target_os = "linux")]
+mod on_linux;
 #[cfg(target_os = "macos")]
 mod on_mac;
 #[cfg(windows)]
@@ -58,6 +60,7 @@ pub enum Kind {
     /// Put in place by the Windows installer (its uninstaller sits beside it).
     WindowsInstalled,
     WindowsPortable,
+    LinuxAppImage,
 }
 
 impl Kind {
@@ -66,6 +69,7 @@ impl Kind {
             Kind::Mac => "Sidelight-macos-universal.dmg",
             Kind::WindowsInstalled => "Sidelight-windows-x86_64-setup.exe",
             Kind::WindowsPortable => "Sidelight-windows-x86_64-portable.zip",
+            Kind::LinuxAppImage => "Sidelight-linux-x86_64.appimage",
         }
     }
 }
@@ -77,7 +81,8 @@ pub struct ThisCopy {
     pub place: PathBuf,
 }
 
-/// The running copy, if it can update itself: not on Linux, nor a Mac program outside an app.
+/// The running copy, if it can update itself: not a Mac program outside an app, nor a Linux
+/// program outside an AppImage.
 pub fn this_copy() -> Option<ThisCopy> {
     let program = std::env::current_exe().ok()?;
     if cfg!(target_os = "macos") {
@@ -92,6 +97,13 @@ pub fn this_copy() -> Option<ThisCopy> {
             false => Kind::WindowsPortable,
         };
         Some(ThisCopy { kind, place })
+    } else if cfg!(target_os = "linux") {
+        let place = PathBuf::from(std::env::var_os("APPIMAGE")?);
+        let place = place.canonicalize().unwrap_or(place);
+        place.is_file().then(|| ThisCopy {
+            kind: Kind::LinuxAppImage,
+            place,
+        })
     } else {
         None
     }
@@ -384,6 +396,13 @@ pub fn update(
             put_portable_in_place(&new, &copy.place)?;
             on_windows::start_after_this(&copy.place.join("Sidelight.exe")).map_err(saving)
         }
+        #[cfg(target_os = "linux")]
+        Kind::LinuxAppImage => {
+            on_linux::check(&file)?;
+            before();
+            on_linux::put_in_place(&file, &copy.place)?;
+            on_linux::open_once_gone(std::process::id(), &copy.place).map_err(saving)
+        }
         #[allow(unreachable_patterns)]
         _ => {
             drop(before);
@@ -428,9 +447,9 @@ fn unzip_portable(zip: &Path, to: &Path) -> Result<(), UpdateError> {
 }
 
 /// The ending of a file being swapped in, and of one swapped out (removed once the old copy has gone).
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 const NEW: &str = "new";
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub const OLD: &str = "old";
 
 /// Puts every file in `new` in place in `place`, beside the running copy: each copied in under a name of its own
@@ -491,7 +510,7 @@ fn put_portable_in_place(new: &Path, place: &Path) -> Result<(), UpdateError> {
 /// app from a swap cut short.
 pub fn tidy(copy: &ThisCopy) {
     let folder = match copy.kind {
-        Kind::Mac => match copy.place.parent() {
+        Kind::Mac | Kind::LinuxAppImage => match copy.place.parent() {
             Some(folder) => folder,
             None => return,
         },
@@ -499,6 +518,11 @@ pub fn tidy(copy: &ThisCopy) {
     };
     let left = |name: &str, is_file: bool| match copy.kind {
         Kind::Mac => name.starts_with(".Sidelight-") && name.ends_with(".app"),
+        Kind::LinuxAppImage => {
+            let original = copy.place.file_name().and_then(|name| name.to_str());
+            let stem = name.strip_suffix(".old").or(name.strip_suffix(".new"));
+            is_file && original.is_some() && stem == original
+        }
         _ => {
             let stem = name.strip_suffix(".old").or(name.strip_suffix(".new"));
             is_file && stem.is_some_and(|stem| folder.join(stem).is_file())

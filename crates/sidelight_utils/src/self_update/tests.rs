@@ -34,6 +34,7 @@ fn every_file(tag: &str) -> serde_json::Value {
         file("Sidelight-macos-universal.dmg", tag),
         file("Sidelight-windows-x86_64-setup.exe", tag),
         file("Sidelight-windows-x86_64-portable.zip", tag),
+        file("Sidelight-linux-x86_64.appimage", tag),
     ])
 }
 
@@ -49,7 +50,12 @@ fn versions_are_read_from_sidelights_tags_only() {
 #[test]
 fn a_newer_release_offers_this_copys_file_with_its_checksum() {
     let answer = release("v1.1.0", every_file("v1.1.0"));
-    for kind in [Kind::Mac, Kind::WindowsInstalled, Kind::WindowsPortable] {
+    for kind in [
+        Kind::Mac,
+        Kind::WindowsInstalled,
+        Kind::WindowsPortable,
+        Kind::LinuxAppImage,
+    ] {
         let offered = newer(&answer, "1.0.0", kind, &Source::github())
             .unwrap()
             .unwrap();
@@ -489,6 +495,141 @@ fn a_mac_swap_cut_short_is_tidied_beside_the_app() {
         .collect();
     left.sort();
     assert_eq!(left, ["Other.app", "Sidelight.app"]);
+}
+
+#[cfg(target_os = "linux")]
+fn appimage_header(machine: u16) -> Vec<u8> {
+    let mut header = vec![0; 64];
+    header[..4].copy_from_slice(b"\x7fELF");
+    header[4] = 2;
+    header[5] = 1;
+    header[6] = 1;
+    header[8..11].copy_from_slice(b"AI\x02");
+    header[16..18].copy_from_slice(&3u16.to_le_bytes());
+    header[18..20].copy_from_slice(&machine.to_le_bytes());
+    header.extend_from_slice(b"the rest of the AppImage");
+    header
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_an_appimage_for_this_processor_passes_the_check() {
+    let scratch = Scratch::new();
+    let machine = if cfg!(target_arch = "x86_64") {
+        62
+    } else if cfg!(target_arch = "aarch64") {
+        183
+    } else {
+        0
+    };
+    let good = scratch.0.join("good.appimage");
+    fs::write(&good, appimage_header(machine)).unwrap();
+    on_linux::check(&good).unwrap();
+    for (name, change) in [
+        ("short", 1),
+        ("not-elf", 2),
+        ("not-appimage", 3),
+        ("other-machine", 4),
+    ] {
+        let mut bytes = appimage_header(machine);
+        match change {
+            1 => bytes.truncate(20),
+            2 => bytes[0] = b'X',
+            3 => bytes[10] = 1,
+            _ => bytes[18] ^= 0xff,
+        }
+        let path = scratch.0.join(name);
+        fs::write(&path, bytes).unwrap();
+        assert!(on_linux::check(&path).is_err(), "{name}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_appimage_is_swapped_and_left_executable() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new();
+    let place = scratch.0.join("Sidelight-linux-x86_64.appimage");
+    let new = scratch.0.join("download.appimage");
+    fs::write(&place, "old").unwrap();
+    fs::write(&new, "new").unwrap();
+    fs::write(scratch.0.join("notes.txt"), "untouched").unwrap();
+    on_linux::put_in_place(&new, &place).unwrap();
+    assert_eq!(fs::read_to_string(&place).unwrap(), "new");
+    assert_eq!(
+        place.metadata().unwrap().permissions().mode() & 0o111,
+        0o111
+    );
+    assert!(
+        !scratch
+            .0
+            .join("Sidelight-linux-x86_64.appimage.old")
+            .exists()
+    );
+    assert_eq!(
+        fs::read_to_string(scratch.0.join("notes.txt")).unwrap(),
+        "untouched"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_new_appimage_opens_once_the_old_copy_has_gone() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new();
+    let program = scratch.0.join("program");
+    let opened = scratch.0.join("opened");
+    fs::write(
+        &program,
+        format!("#!/bin/sh\necho open > {}\n", opened.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut old = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    on_linux::open_once_gone(old.id(), &program).unwrap();
+    old.kill().unwrap();
+    old.wait().unwrap();
+    for _ in 0..30 {
+        if opened.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(fs::read_to_string(&opened).unwrap(), "open\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn appimage_update_leftovers_are_tidied_beside_it() {
+    let scratch = Scratch::new();
+    let place = scratch.0.join("Sidelight-linux-x86_64.appimage");
+    fs::write(&place, "current").unwrap();
+    for ending in ["old", "new"] {
+        fs::write(format!("{}.{ending}", place.display()), "left").unwrap();
+    }
+    fs::write(scratch.0.join("notes.txt"), "untouched").unwrap();
+    fs::write(scratch.0.join("notes.txt.old"), "someone's backup").unwrap();
+    tidy(&ThisCopy {
+        kind: Kind::LinuxAppImage,
+        place: place.clone(),
+    });
+    let mut left: Vec<_> = fs::read_dir(&scratch.0)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    left.sort();
+    assert_eq!(
+        left,
+        [
+            "Sidelight-linux-x86_64.appimage",
+            "notes.txt",
+            "notes.txt.old"
+        ]
+    );
 }
 
 #[cfg(target_os = "macos")]
